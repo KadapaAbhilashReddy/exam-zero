@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useDomain } from "@/context/DomainContext";
 import { useUser, todayStr } from "@/context/UserContext";
 import { QUIZ_DATA } from "@/lib/quizData";
+import { supabase } from "@/lib/supabase";
 import { CheckCircle2, XCircle, Share2, RotateCcw, Flame } from "lucide-react";
 
 export default function DailyDosePage() {
@@ -17,24 +18,57 @@ export default function DailyDosePage() {
   const [score, setScore] = useState(0);
   const [done, setDone] = useState(false);
 
-  const storageKey = `ez_quiz_${user?.id || "guest"}_${domain}_${todayStr()}`;
+  const today = todayStr();
+  const storageKey = `ez_quiz_${user?.id || "guest"}_${domain}_${today}`;
 
-  // Check completion strictly per-domain (not globally across domains)
   useEffect(() => {
-    const saved = localStorage.getItem(storageKey);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      setScore(parsed.score);
-      setDone(true);
-      setIdx(0);
-      setPicked(null);
-    } else {
-      setIdx(0);
-      setPicked(null);
-      setScore(0);
-      setDone(false);
+    let active = true;
+
+    async function loadAttempt() {
+      // 1. Fast local check first
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (!active) return;
+        setScore(parsed.score);
+        setDone(true);
+        setIdx(0);
+        setPicked(null);
+        return;
+      }
+
+      // 2. If signed in, check Supabase for attempts completed on another device today
+      if (user) {
+        const { data } = await supabase
+          .from("quiz_attempts")
+          .select("score")
+          .eq("user_id", user.id)
+          .eq("domain", domain)
+          .eq("attempt_date", today)
+          .maybeSingle();
+
+        if (data && active) {
+          localStorage.setItem(storageKey, JSON.stringify({ score: data.score }));
+          setScore(data.score);
+          setDone(true);
+          setIdx(0);
+          setPicked(null);
+          return;
+        }
+      }
+
+      // 3. Otherwise start fresh for this domain
+      if (active) {
+        setIdx(0);
+        setPicked(null);
+        setScore(0);
+        setDone(false);
+      }
     }
-  }, [storageKey]);
+
+    loadAttempt();
+    return () => { active = false; };
+  }, [storageKey, user, domain, today]);
 
   const q = questions[idx];
 
@@ -51,12 +85,34 @@ export default function DailyDosePage() {
     } else {
       await recordQuizCompletion();
       localStorage.setItem(storageKey, JSON.stringify({ score }));
+
+      if (user) {
+        await supabase.from("quiz_attempts").upsert(
+          {
+            user_id: user.id,
+            domain,
+            attempt_date: today,
+            score,
+            total: questions.length,
+          },
+          { onConflict: "user_id,domain,attempt_date" }
+        );
+      }
+
       setDone(true);
     }
   };
 
-  const reset = () => {
+  const reset = async () => {
     localStorage.removeItem(storageKey);
+    if (user) {
+      await supabase
+        .from("quiz_attempts")
+        .delete()
+        .eq("user_id", user.id)
+        .eq("domain", domain)
+        .eq("attempt_date", today);
+    }
     setIdx(0);
     setPicked(null);
     setScore(0);
