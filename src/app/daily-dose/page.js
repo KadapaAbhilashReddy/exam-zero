@@ -8,7 +8,7 @@ import { CheckCircle2, XCircle, Share2, RotateCcw, Flame } from "lucide-react";
 
 export default function DailyDosePage() {
   const { selectedDomain } = useDomain();
-  const { user, streak, recordQuizCompletion } = useUser();
+  const { user, streak, lastDate, recordQuizCompletion } = useUser();
   const domain = selectedDomain || "UPSC";
   const questions = QUIZ_DATA[domain] || QUIZ_DATA.UPSC;
 
@@ -19,7 +19,6 @@ export default function DailyDosePage() {
 
   const storageKey = `ez_quiz_${user?.id || "guest"}_${domain}_${todayStr()}`;
 
-  // Restore completed state if user already finished today's quiz
   useEffect(() => {
     const saved = localStorage.getItem(storageKey);
     if (saved) {
@@ -28,13 +27,16 @@ export default function DailyDosePage() {
       setDone(true);
       setIdx(0);
       setPicked(null);
+    } else if (user && lastDate === todayStr()) {
+      setScore(questions.length);
+      setDone(true);
     } else {
       setIdx(0);
       setPicked(null);
       setScore(0);
       setDone(false);
     }
-  }, [storageKey]);
+  }, [storageKey, user, lastDate, questions.length]);
 
   const q = questions[idx];
 
@@ -64,8 +66,9 @@ export default function DailyDosePage() {
   };
 
   const shareWhatsApp = () => {
-    const msg = `🔥 ${streak}-Day Streak! I scored ${score}/${questions.length} in today's ${domain} 5-Min Dose on ExamZero! Beat my score: ${window.location.origin}`;
-    window.open(`https://wa.me/?text=!{encodeURIComponent(msg)}`, "_blank");
+    const msg = `🔥 ${streak}-Day Streak! I scored ${score}/${questions.length} in today's ${domain} 5-Min Dose on ExamZero! Can you beat my score? ${window.location.origin}`;
+    const url = `https://whatsapp.com{encodeURIComponent(msg)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
   };
 
   if (done) {

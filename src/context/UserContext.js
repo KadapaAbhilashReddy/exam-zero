@@ -5,11 +5,13 @@ import { supabase } from "@/lib/supabase";
 
 const UserContext = createContext();
 
-export const todayStr = () => new Date().toISOString().split("T")[0];
+export const todayStr = () =>
+  new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
 const yesterdayStr = () => {
   const d = new Date();
   d.setDate(d.getDate() - 1);
-  return d.toISOString().split("T")[0];
+  return d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 };
 
 function clearLocalQuizStorage() {
@@ -153,6 +155,7 @@ export function UserProvider({ children }) {
       value={{
         user,
         streak,
+        lastDate,
         recordQuizCompletion,
         showAuthModal,
         setShowAuthModal,

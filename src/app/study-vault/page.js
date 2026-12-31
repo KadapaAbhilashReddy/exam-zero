@@ -2,22 +2,30 @@
 
 import { useDomain } from "@/context/DomainContext";
 import { VAULT_DATA } from "@/lib/vaultData";
+import { supabase } from "@/lib/supabase";
 import { BookOpen, FileCheck2, ExternalLink, Sparkles } from "lucide-react";
 
 export default function StudyVaultPage() {
   const { selectedDomain } = useDomain();
-  const vault = VAULT_DATA[selectedDomain] || VAULT_DATA.UPSC;
+  const domain = selectedDomain || "UPSC";
+  const vault = VAULT_DATA[domain] || VAULT_DATA.UPSC;
+
+  const trackSponsorClick = () => {
+    supabase
+      .from("sponsor_clicks")
+      .insert({ domain, sponsor_name: vault.sponsor.title })
+      .then(() => {});
+  };
 
   return (
     <div className="space-y-5">
       <div>
         <h1 className="text-lg font-bold text-slate-900">Study Vault</h1>
         <p className="text-xs text-slate-500">
-          Official syllabi & PYQs for <strong className="text-slate-700">{selectedDomain || "..."}</strong>
+          Official syllabi & PYQs for <strong className="text-slate-700">{domain}</strong>
         </p>
       </div>
 
-      {/* Official Syllabi Section */}
       <section className="space-y-2.5">
         <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
           <BookOpen className="h-4 w-4 text-blue-600" />
@@ -43,7 +51,6 @@ export default function StudyVaultPage() {
         ))}
       </section>
 
-      {/* Previous Year Papers Section */}
       <section className="space-y-2.5">
         <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
           <FileCheck2 className="h-4 w-4 text-emerald-600" />
@@ -69,7 +76,6 @@ export default function StudyVaultPage() {
         ))}
       </section>
 
-      {/* Clean Non-Intrusive Affiliate / Sponsor Slot */}
       <section className="rounded-2xl border border-amber-200/80 bg-amber-50/50 p-4">
         <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
           <Sparkles className="h-3.5 w-3.5" />
@@ -79,6 +85,7 @@ export default function StudyVaultPage() {
         <p className="mt-0.5 text-xs text-slate-600">{vault.sponsor.desc}</p>
         <a
           href={vault.sponsor.url}
+          onClick={trackSponsorClick}
           target="_blank"
           rel="noopener noreferrer"
           className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
