@@ -3,20 +3,21 @@
 import { useState, useEffect, useRef } from "react";
 import { useDomain } from "@/context/DomainContext";
 import { useUser } from "@/context/UserContext";
-import { RefreshCw, Flame, UserCheck, LogIn } from "lucide-react";
+import { RefreshCw, Flame, UserCheck, LogIn, LogOut, UserPlus } from "lucide-react";
 
 export default function TopHeader() {
   const { selectedDomain, resetDomain } = useDomain();
-  const { user, streak, setShowAuthModal, signOut } = useUser();
+  const { user, streak, setShowAuthModal, signOut, switchAccount } = useUser();
   const [showTip, setShowTip] = useState(false);
-  const tipRef = useRef(null);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
 
-  // Close streak tooltip when tapping anywhere outside on mobile
+  const tipRef = useRef(null);
+  const menuRef = useRef(null);
+
   useEffect(() => {
     const handleOutside = (e) => {
-      if (tipRef.current && !tipRef.current.contains(e.target)) {
-        setShowTip(false);
-      }
+      if (tipRef.current && !tipRef.current.contains(e.target)) setShowTip(false);
+      if (menuRef.current && !menuRef.current.contains(e.target)) setShowProfileMenu(false);
     };
     document.addEventListener("mousedown", handleOutside);
     return () => document.removeEventListener("mousedown", handleOutside);
@@ -29,7 +30,7 @@ export default function TopHeader() {
       </span>
 
       <div className="flex items-center gap-2">
-        {/* Interactive Streak Badge (Hover + Mobile Tap) */}
+        {/* Centered Tooltip Streak Badge (Never clips off-screen) */}
         <div
           ref={tipRef}
           onMouseEnter={() => setShowTip(true)}
@@ -54,7 +55,7 @@ export default function TopHeader() {
           </button>
 
           {showTip && (
-            <div className="absolute right-0 top-9 z-50 w-56 rounded-xl border border-slate-200 bg-slate-900 p-3 text-left text-[11px] leading-relaxed text-white shadow-lg">
+            <div className="fixed left-1/2 top-14 z-50 w-64 -translate-x-1/2 rounded-xl border border-slate-700 bg-slate-900 p-3 text-left text-[11px] leading-relaxed text-white shadow-xl">
               <div className="font-bold text-orange-400">
                 🔥 {streak}-Day Study Streak
               </div>
@@ -65,15 +66,50 @@ export default function TopHeader() {
           )}
         </div>
 
-        {/* Sign-In / Profile Button */}
+        {/* Profile Dropdown Menu or Sign-In Button */}
         {user ? (
-          <button
-            onClick={signOut}
-            title={`Signed in as ${user.email} (Tap to sign out)`}
-            className="flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700"
-          >
-            <UserCheck className="h-3.5 w-3.5" />
-          </button>
+          <div ref={menuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setShowProfileMenu((prev) => !prev)}
+              className="flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+            >
+              <UserCheck className="h-3.5 w-3.5" />
+            </button>
+
+            {showProfileMenu && (
+              <div className="absolute right-0 top-9 z-50 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+                <div className="border-b border-slate-100 px-2.5 py-2">
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Signed in as</div>
+                  <div className="truncate text-xs font-semibold text-slate-800">{user.email}</div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfileMenu(false);
+                    switchAccount();
+                  }}
+                  className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <UserPlus className="h-3.5 w-3.5 text-blue-600" />
+                  <span>Switch Account</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfileMenu(false);
+                    signOut();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            )}
+          </div>
         ) : (
           <button
             onClick={() => setShowAuthModal(true)}

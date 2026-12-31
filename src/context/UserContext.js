@@ -5,38 +5,39 @@ import { supabase } from "@/lib/supabase";
 
 const UserContext = createContext();
 
-function getTodayStr() {
-  return new Date().toISOString().split("T")[0];
-}
-
-function getYesterdayStr() {
+export const todayStr = () => new Date().toISOString().split("T")[0];
+const yesterdayStr = () => {
   const d = new Date();
   d.setDate(d.getDate() - 1);
   return d.toISOString().split("T")[0];
+};
+
+function clearLocalQuizStorage() {
+  Object.keys(localStorage).forEach((key) => {
+    if (key.startsWith("ez_")) localStorage.removeItem(key);
+  });
 }
 
 export function UserProvider({ children }) {
   const [user, setUser] = useState(null);
   const [streak, setStreak] = useState(0);
-  const [lastQuizDate, setLastQuizDate] = useState(null);
+  const [lastDate, setLastDate] = useState(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
 
-  // Load local streak immediately (works even before sign-in)
   useEffect(() => {
     const savedStreak = parseInt(localStorage.getItem("ez_streak") || "0", 10);
     const savedDate = localStorage.getItem("ez_last_date");
-    const today = getTodayStr();
-    const yesterday = getYesterdayStr();
+    const today = todayStr();
+    const yesterday = yesterdayStr();
 
     if (savedDate === today || savedDate === yesterday) {
       setStreak(savedStreak);
-      setLastQuizDate(savedDate);
+      setLastDate(savedDate);
     } else {
       setStreak(0);
       localStorage.setItem("ez_streak", "0");
     }
 
-    // Check active Supabase session
     supabase.auth.getSession().then(({ data }) => {
       if (data?.session?.user) {
         setUser(data.session.user);
@@ -44,10 +45,16 @@ export function UserProvider({ children }) {
       }
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      const currentUser = session?.user || null;
-      setUser(currentUser);
-      if (currentUser) syncProfile(currentUser);
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      const u = session?.user || null;
+      setUser(u);
+      if (u) {
+        syncProfile(u);
+      } else if (event === "SIGNED_OUT") {
+        clearLocalQuizStorage();
+        setStreak(0);
+        setLastDate(null);
+      }
     });
 
     return () => listener.subscription.unsubscribe();
@@ -55,8 +62,10 @@ export function UserProvider({ children }) {
 
   async function syncProfile(authUser) {
     const domain = localStorage.getItem("exam_pwa_domain") || "UPSC";
-    const localStreak = parseInt(localStorage.getItem("ez_streak") || "0", 10);
-    const localDate = localStorage.getItem("ez_last_date");
+    const guestStreak = parseInt(localStorage.getItem("ez_guest_streak") || "0", 10);
+    const guestDate = localStorage.getItem("ez_guest_date");
+    const today = todayStr();
+    const yesterday = yesterdayStr();
 
     const { data } = await supabase
       .from("profiles")
@@ -65,50 +74,78 @@ export function UserProvider({ children }) {
       .single();
 
     if (!data) {
+      const initialStreak = guestDate === today || guestDate === yesterday ? guestStreak : 0;
+      const initialDate = initialStreak > 0 ? guestDate : null;
       await supabase.from("profiles").insert({
         id: authUser.id,
         email: authUser.email,
         domain,
-        streak: localStreak,
-        last_quiz_date: localDate,
+        streak: initialStreak,
+        last_quiz_date: initialDate,
       });
+      setStreak(initialStreak);
+      setLastDate(initialDate);
+      localStorage.setItem("ez_streak", String(initialStreak));
+      if (initialDate) localStorage.setItem("ez_last_date", initialDate);
     } else {
-      const bestStreak = Math.max(data.streak || 0, localStreak);
-      setStreak(bestStreak);
-      localStorage.setItem("ez_streak", String(bestStreak));
+      const validDbStreak =
+        data.last_quiz_date === today || data.last_quiz_date === yesterday ? data.streak || 0 : 0;
+      const finalStreak =
+        guestDate === today && validDbStreak === 0 ? Math.max(validDbStreak, guestStreak) : validDbStreak;
+      const finalDate = finalStreak > 0 ? data.last_quiz_date || guestDate : null;
+
+      setStreak(finalStreak);
+      setLastDate(finalDate);
+      localStorage.setItem("ez_streak", String(finalStreak));
+      if (finalDate) localStorage.setItem("ez_last_date", finalDate);
+      else localStorage.removeItem("ez_last_date");
+
       await supabase
         .from("profiles")
-        .update({ domain, streak: bestStreak })
+        .update({ domain, streak: finalStreak, last_quiz_date: finalDate })
         .eq("id", authUser.id);
     }
+
+    localStorage.removeItem("ez_guest_streak");
+    localStorage.removeItem("ez_guest_date");
   }
 
   const recordQuizCompletion = async () => {
-    const today = getTodayStr();
-    const yesterday = getYesterdayStr();
+    const today = todayStr();
+    const yesterday = yesterdayStr();
+    if (lastDate === today) return streak;
 
-    if (lastQuizDate === today) return streak; // Already counted today!
-
-    const newStreak = lastQuizDate === yesterday ? streak + 1 : 1;
-    setStreak(newStreak);
-    setLastQuizDate(today);
-    localStorage.setItem("ez_streak", String(newStreak));
+    const nextStreak = lastDate === yesterday ? streak + 1 : 1;
+    setStreak(nextStreak);
+    setLastDate(today);
+    localStorage.setItem("ez_streak", String(nextStreak));
     localStorage.setItem("ez_last_date", today);
 
     if (user) {
       const domain = localStorage.getItem("exam_pwa_domain") || "UPSC";
       await supabase
         .from("profiles")
-        .update({ streak: newStreak, last_quiz_date: today, domain })
+        .update({ streak: nextStreak, last_quiz_date: today, domain })
         .eq("id", user.id);
+    } else {
+      localStorage.setItem("ez_guest_streak", String(nextStreak));
+      localStorage.setItem("ez_guest_date", today);
     }
 
-    return newStreak;
+    return nextStreak;
   };
 
   const signOut = async () => {
     await supabase.auth.signOut();
+    clearLocalQuizStorage();
     setUser(null);
+    setStreak(0);
+    setLastDate(null);
+  };
+
+  const switchAccount = async () => {
+    await signOut();
+    setShowAuthModal(true);
   };
 
   return (
@@ -120,6 +157,7 @@ export function UserProvider({ children }) {
         showAuthModal,
         setShowAuthModal,
         signOut,
+        switchAccount,
       }}
     >
       {children}

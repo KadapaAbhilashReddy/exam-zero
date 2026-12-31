@@ -2,26 +2,39 @@
 
 import { useState, useEffect } from "react";
 import { useDomain } from "@/context/DomainContext";
-import { useUser } from "@/context/UserContext";
+import { useUser, todayStr } from "@/context/UserContext";
 import { QUIZ_DATA } from "@/lib/quizData";
-import { CheckCircle2, XCircle, Share2, RotateCcw, Zap, Flame } from "lucide-react";
+import { CheckCircle2, XCircle, Share2, RotateCcw, Flame } from "lucide-react";
 
 export default function DailyDosePage() {
   const { selectedDomain } = useDomain();
-  const { streak, recordQuizCompletion } = useUser();
-  const questions = QUIZ_DATA[selectedDomain] || QUIZ_DATA.UPSC;
+  const { user, streak, recordQuizCompletion } = useUser();
+  const domain = selectedDomain || "UPSC";
+  const questions = QUIZ_DATA[domain] || QUIZ_DATA.UPSC;
 
   const [idx, setIdx] = useState(0);
   const [picked, setPicked] = useState(null);
   const [score, setScore] = useState(0);
   const [done, setDone] = useState(false);
 
+  const storageKey = `ez_quiz_${user?.id || "guest"}_${domain}_${todayStr()}`;
+
+  // Restore completed state if user already finished today's quiz
   useEffect(() => {
-    setIdx(0);
-    setPicked(null);
-    setScore(0);
-    setDone(false);
-  }, [selectedDomain]);
+    const saved = localStorage.getItem(storageKey);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      setScore(parsed.score);
+      setDone(true);
+      setIdx(0);
+      setPicked(null);
+    } else {
+      setIdx(0);
+      setPicked(null);
+      setScore(0);
+      setDone(false);
+    }
+  }, [storageKey]);
 
   const q = questions[idx];
 
@@ -37,11 +50,13 @@ export default function DailyDosePage() {
       setPicked(null);
     } else {
       await recordQuizCompletion();
+      localStorage.setItem(storageKey, JSON.stringify({ score }));
       setDone(true);
     }
   };
 
   const reset = () => {
+    localStorage.removeItem(storageKey);
     setIdx(0);
     setPicked(null);
     setScore(0);
@@ -49,8 +64,8 @@ export default function DailyDosePage() {
   };
 
   const shareWhatsApp = () => {
-    const msg = `🔥 ${streak}-Day Streak! I scored ${score}/${questions.length} in today's ${selectedDomain} 5-Min Dose on ExamZero! Beat my score: ${window.location.origin}`;
-    window.open(`https://wa.me{encodeURIComponent(msg)}`, "_blank");
+    const msg = `🔥 ${streak}-Day Streak! I scored ${score}/${questions.length} in today's ${domain} 5-Min Dose on ExamZero! Beat my score: ${window.location.origin}`;
+    window.open(`https://wa.me/?text=!{encodeURIComponent(msg)}`, "_blank");
   };
 
   if (done) {
@@ -63,7 +78,7 @@ export default function DailyDosePage() {
           🔥 {streak}-Day Streak Active!
         </div>
         <h2 className="mt-2 text-xl font-extrabold text-slate-900">Daily Dose Complete!</h2>
-        <p className="text-xs text-slate-500">{selectedDomain} Practice Set</p>
+        <p className="text-xs text-slate-500">{domain} Practice Set</p>
 
         <div className="my-5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4">
           <div>
@@ -94,7 +109,7 @@ export default function DailyDosePage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-lg font-bold text-slate-900">Daily 5-Min Dose</h1>
-          <p className="text-xs text-slate-500">{selectedDomain} Quick Drill</p>
+          <p className="text-xs text-slate-500">{domain} Quick Drill</p>
         </div>
         <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
           Q {idx + 1} / {questions.length}
