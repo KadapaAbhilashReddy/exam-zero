@@ -2,11 +2,13 @@
 
 import { useState, useEffect } from "react";
 import { useDomain } from "@/context/DomainContext";
+import { useUser } from "@/context/UserContext";
 import { QUIZ_DATA } from "@/lib/quizData";
-import { CheckCircle2, XCircle, Share2, RotateCcw, Zap } from "lucide-react";
+import { CheckCircle2, XCircle, Share2, RotateCcw, Zap, Flame } from "lucide-react";
 
 export default function DailyDosePage() {
   const { selectedDomain } = useDomain();
+  const { streak, recordQuizCompletion } = useUser();
   const questions = QUIZ_DATA[selectedDomain] || QUIZ_DATA.UPSC;
 
   const [idx, setIdx] = useState(0);
@@ -29,11 +31,12 @@ export default function DailyDosePage() {
     if (i === q.a) setScore((s) => s + 1);
   };
 
-  const next = () => {
+  const next = async () => {
     if (idx + 1 < questions.length) {
       setIdx((i) => i + 1);
       setPicked(null);
     } else {
+      await recordQuizCompletion();
       setDone(true);
     }
   };
@@ -46,17 +49,20 @@ export default function DailyDosePage() {
   };
 
   const shareWhatsApp = () => {
-    const msg = `I scored ${score}/${questions.length} in today's ${selectedDomain} 5-Min Dose on ExamZero! Beat my score: ${window.location.origin}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
+    const msg = `🔥 ${streak}-Day Streak! I scored ${score}/${questions.length} in today's ${selectedDomain} 5-Min Dose on ExamZero! Beat my score: ${window.location.origin}`;
+    window.open(`https://wa.me{encodeURIComponent(msg)}`, "_blank");
   };
 
   if (done) {
     return (
       <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-xs">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-blue-600">
-          <Zap className="h-6 w-6" />
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-orange-50 text-orange-600">
+          <Flame className="h-7 w-7 fill-orange-500" />
         </div>
-        <h2 className="mt-3 text-xl font-extrabold text-slate-900">Daily Dose Complete!</h2>
+        <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-orange-50 px-3 py-1 text-xs font-extrabold text-orange-600">
+          🔥 {streak}-Day Streak Active!
+        </div>
+        <h2 className="mt-2 text-xl font-extrabold text-slate-900">Daily Dose Complete!</h2>
         <p className="text-xs text-slate-500">{selectedDomain} Practice Set</p>
 
         <div className="my-5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4">
@@ -101,7 +107,6 @@ export default function DailyDosePage() {
 
       <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
         <p className="text-sm font-bold leading-relaxed text-slate-900">{q.q}</p>
-
         <div className="mt-4 space-y-2">
           {q.o.map((opt, i) => {
             const answered = picked !== null;
@@ -122,7 +127,6 @@ export default function DailyDosePage() {
             );
           })}
         </div>
-
         {picked !== null && (
           <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
             <strong>Note:</strong> {q.e}
